@@ -1,0 +1,221 @@
+from datetime import datetime, timedelta
+
+def calculate_rahu_kaal(sunrise_str, sunset_str, weekday):
+    # 1. Parse times
+    fmt = "%H:%M"
+    sunrise = datetime.strptime(sunrise_str, fmt)
+    sunset = datetime.strptime(sunset_str, fmt)
+    
+    # 2. Calculate total daylight and segment duration
+    daylight_duration = sunset - sunrise
+    segment_duration = daylight_duration / 8
+    
+    # 3. Define the Rahu Kaal segment for each day
+    rahu_segments = {
+        "Monday": 2, "Tuesday": 7, "Wednesday": 5, 
+        "Thursday": 6, "Friday": 4, "Saturday": 3, "Sunday": 8
+    }
+    
+    segment_no = rahu_segments.get(weekday.capitalize())
+    
+    # 4. Calculate start and end times
+    # (segment_no - 1) gives the number of segments to skip
+    start_time = sunrise + (segment_duration * (segment_no - 1))
+    end_time = sunrise + (segment_duration * segment_no)
+    
+    return start_time.strftime(fmt), end_time.strftime(fmt)
+
+# Example: Sitamarhi, Bihar (Assuming Sunrise 06:15, Sunset 18:15 for a Monday)
+start, end = calculate_rahu_kaal("06:15", "18:15", "Monday")
+print(f"Rahu Kaal today is from {start} to {end}")
+import requests
+from geopy.geocoders import Nominatim
+from datetime import datetime, timedelta
+
+def get_automated_rahu_kaal(city_name):
+    # 1. Get Coordinates for the City
+    geolocator = Nominatim(user_agent="travel_app_v1")
+    location = geolocator.geocode(city_name)
+    if not location:
+        return "City not found."
+    
+    # 2. Fetch Sunrise/Sunset from API
+    # formatted=0 gives us ISO 8601 format (easier for code to read)
+    url = f"https://api.sunrise-sunset.org/json?lat={location.latitude}&lng={location.longitude}&formatted=0"
+    response = requests.get(url).json()
+    
+    if response['status'] != "OK":
+        return "Error fetching sun data."
+    
+    # Parse the ISO strings into Python datetime objects
+    sunrise = datetime.fromisoformat(response['results']['sunrise'])
+    sunset = datetime.fromisoformat(response['results']['sunset'])
+    
+    # 3. Calculate Rahu Kaal (using the segment logic)
+    daylight = sunset - sunrise
+    segment = daylight / 8
+    weekday = datetime.now().strftime('%A')
+    
+    rahu_segments = {
+        "Monday": 2, "Tuesday": 7, "Wednesday": 5, 
+        "Thursday": 6, "Friday": 4, "Saturday": 3, "Sunday": 8
+    }
+    
+    seg_no = rahu_segments[weekday]
+    rk_start = sunrise + (segment * (seg_no - 1))
+    rk_end = sunrise + (segment * seg_no)
+    
+    return {
+        "city": city_name,
+        "sunrise": sunrise.strftime("%I:%M %p"),
+        "sunset": sunset.strftime("%I:%M %p"),
+        "rahu_kaal_start": rk_start.strftime("%I:%M %p"),
+        "rahu_kaal_end": rk_end.strftime("%I:%M %p")
+    }
+
+# Example use:
+data = get_automated_rahu_kaal("Sitamarhi")
+print(f"In {data['city']}, Rahu Kaal is {data['rahu_kaal_start']} to {data['rahu_kaal_end']}")
+def check_disha_shool(target_direction):
+    weekday = datetime.now().strftime('%A')
+    
+    # Mapping days to prohibited directions
+    shool_map = {
+        "Monday": "East",
+        "Tuesday": "North",
+        "Wednesday": "North",
+        "Thursday": "South",
+        "Friday": "West",
+        "Saturday": "East",
+        "Sunday": "West"
+    }
+    
+    prohibited = shool_map.get(weekday)
+    
+    if target_direction.capitalize() == prohibited:
+        return f"Warning: Today is {weekday}. Traveling {prohibited} is Disha Shool (Inauspicious)."
+    else:
+        return f"Path Clear: Traveling {target_direction} is favorable today."
+
+# Example: If you are in Sitamarhi today (Thursday) and planning to head South to Patna:
+print(check_disha_shool("South"))
+def get_choghadiya_windows(sunrise_str, sunset_str):
+    fmt = "%I:%M %p"
+    sunrise = datetime.strptime(sunrise_str, fmt)
+    sunset = datetime.strptime(sunset_str, fmt)
+    
+    # Divide daylight into 8 equal parts
+    duration = (sunset - sunrise) / 8
+    
+    choghadiya_list = []
+    current_time = sunrise
+    
+    for i in range(8):
+        window_end = current_time + duration
+        choghadiya_list.append({
+            "start": current_time.strftime(fmt),
+            "end": window_end.strftime(fmt)
+        })
+        current_time = window_end
+        
+    return choghadiya_list
+
+# Using the Sitamarhi data we fetched earlier
+windows = get_choghadiya_windows("06:15 AM", "06:15 PM")
+for i, w in enumerate(windows):
+    print(f"Slot {i+1}: {w['start']} to {w['end']}")
+from timezonefinder import TimezoneFinder
+from datetime import datetime
+import pytz
+
+def get_local_time_data(lat, lng):
+    tf = TimezoneFinder()
+    
+    # 1. Find the timezone name (e.g., 'Asia/Kolkata')
+    timezone_str = tf.timezone_at(lng=lng, lat=lat)
+    
+    # 2. Get the current local time in that zone
+    timezone = pytz.timezone(timezone_str)
+    local_time = datetime.now(timezone)
+    
+    return {
+        "timezone": timezone_str,
+        "local_now": local_time.strftime("%I:%M %p"),
+        "utc_offset": local_time.strftime("%z")
+    }
+
+# Example: Using Sitamarhi Coordinates (approx)
+# lat, lng = 26.59, 85.48
+print(get_local_time_data(26.59, 85.48))
+def travel_app_logic(city):
+    # Step 1: Get automated sun data
+    sun_data = get_automated_rahu_kaal(city) 
+    
+    # Step 2: Check current status vs Rahu Kaal
+    now = datetime.now().strftime("%I:%M %p")
+    is_rahu = "ACTIVE" if (sun_data['rahu_kaal_start'] <= now <= sun_data['rahu_kaal_end']) else "INACTIVE"
+    
+    # Step 3: Check Directional Conflict (Disha Shool)
+    # Let's assume the user is heading North to Yamunotri
+    direction_status = check_disha_shool("North")
+    
+    # Step 4: Final Recommendation
+    print(f"--- {city} TRAVEL ADVISORY ---")
+    print(f"Current Time: {now}")
+    print(f"Rahu Kaal: {is_rahu} ({sun_data['rahu_kaal_start']} - {sun_data['rahu_kaal_end']})")
+    print(f"Direction Check: {direction_status}")
+    
+    if is_rahu == "ACTIVE":
+        print("Recommendation: 🛑 WAIT. Delay departure until Rahu Kaal ends.")
+    else:
+        print("Recommendation: ✅ PROCEED. Safe travels!")
+
+# Running it for your start point in May
+travel_app_logic("Dehradun")
+import streamlit as st
+import requests
+from datetime import datetime
+
+# App Styling
+st.set_page_config(page_title="Vedic Travel Guide", page_icon="🧭")
+st.title("🕉️ Vedic Travel Guide")
+
+# 1. Inputs
+city = st.sidebar.text_input("Current City", "Dehradun")
+target_dir = st.sidebar.selectbox("Traveling Toward", ["North", "South", "East", "West"])
+
+if st.button("Calculate My Muhurat"):
+    # 2. Fetch Sun Data (Sunrise-Sunset API)
+    # Using Dehradun as a default coord; in real app, use geopy for 'city'
+    url = "https://api.sunrise-sunset.org/json?lat=30.3165&lng=78.0322&formatted=0"
+    data = requests.get(url).json()['results']
+    
+    sunrise = datetime.fromisoformat(data['sunrise'])
+    sunset = datetime.fromisoformat(data['sunset'])
+    
+    # 3. Calculate Rahu Kaal
+    daylight = sunset - sunrise
+    seg = daylight / 8
+    weekday = datetime.now().strftime('%A')
+    rahu_map = {"Monday": 2, "Tuesday": 7, "Wednesday": 5, "Thursday": 6, "Friday": 4, "Saturday": 3, "Sunday": 8}
+    
+    rk_start = sunrise + (seg * (rahu_map[weekday] - 1))
+    rk_end = sunrise + (seg * rahu_map[weekday])
+    
+    # 4. Check Disha Shool
+    shool_map = {"Monday": "East", "Tuesday": "North", "Wednesday": "North", "Thursday": "South", "Friday": "West", "Saturday": "East", "Sunday": "West"}
+    is_shool = target_dir == shool_map[weekday]
+
+    # 5. Display Dashboard
+    st.subheader(f"Status for {weekday} in {city}")
+    
+    col1, col2 = st.columns(2)
+    col1.metric("Sunrise", sunrise.strftime("%I:%M %p"))
+    col2.metric("Sunset", sunset.strftime("%I:%M %p"))
+
+    if is_shool:
+        st.error(f"⚠️ Disha Shool Alert: Avoid traveling {target_dir} today.")
+    else:
+        st.success(f"✅ Direction Clear: Path to the {target_dir} is favorable.")
+
+    st.warning(f"🚫 Rahu Kaal: {rk_start.strftime('%I:%M %p')} - {rk_end.strftime('%I:%M %p')}")
